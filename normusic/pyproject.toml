@@ -1,8 +1,11 @@
 [project]
 name = "normusic"
 version = "0.1.0"
-description = "Normalize WAV, MP3, and AIFF filenames in a directory."
+description = "Normalize WAV, MP3, and AIFF filenames and AIF ID3 tags in a directory."
 requires-python = ">=3.13,<3.14"
+dependencies = [
+    "mutagen>=1.48.1",
+]
 
 [project.scripts]
 normusic = "normalize_audio_filenames:main"

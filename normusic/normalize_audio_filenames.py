@@ -6,6 +6,9 @@ import sys
 import unicodedata
 from pathlib import Path
 
+from mutagen import MutagenError
+from mutagen.aiff import AIFF
+
 
 ACCENT_MAP = str.maketrans(
     {
@@ -43,6 +46,7 @@ ACCENT_MAP = str.maketrans(
 WORD_RE = re.compile(r"[A-Za-z0-9]+")
 SUPPORTED_EXTENSIONS = {".wav", ".mp3", ".aiff", ".aif"}
 AIFF_EXTENSIONS = {".aiff", ".aif"}
+TAG_FRAMES = (("TPE1", "Artist"), ("TIT2", "Title"))
 
 
 def normalize_stem(stem: str) -> str:
@@ -58,12 +62,75 @@ def normalize_stem(stem: str) -> str:
     return WORD_RE.sub(title_word, text)
 
 
+def strip_hungarian_accents(text: str) -> str:
+    return text.translate(ACCENT_MAP)
+
+
 def find_audio_files(root: Path) -> list[Path]:
     return [
         path
         for path in root.rglob("*")
         if path.is_file() and path.suffix.lower() in SUPPORTED_EXTENSIONS
     ]
+
+
+def find_aiff_files(root: Path) -> list[Path]:
+    return [
+        path
+        for path in root.rglob("*")
+        if path.is_file() and path.suffix.lower() in AIFF_EXTENSIONS
+    ]
+
+
+def frame_text_values(frame: object) -> list[str]:
+    text = getattr(frame, "text", [])
+    return [str(value) for value in text]
+
+
+def plan_tag_updates(path: Path) -> tuple[list[tuple[str, str, str]], list[str]]:
+    planned: list[tuple[str, str, str]] = []
+    errors: list[str] = []
+
+    try:
+        audio = AIFF(path)
+    except (OSError, MutagenError) as exc:
+        errors.append(f"Nem olvashato AIF fajl: '{path}' ({exc})")
+        return planned, errors
+
+    if audio.tags is None:
+        errors.append(f"Nincs ID3 tag: '{path}'")
+        return planned, errors
+
+    for frame_id, label in TAG_FRAMES:
+        frame = audio.tags.get(frame_id)
+        if frame is None:
+            continue
+        for original in frame_text_values(frame):
+            updated = strip_hungarian_accents(original)
+            if updated != original:
+                planned.append((label, original, updated))
+
+    return planned, errors
+
+
+def apply_tag_updates(path: Path) -> None:
+    audio = AIFF(path)
+    if audio.tags is None:
+        return
+
+    changed = False
+    for frame_id, _label in TAG_FRAMES:
+        frame = audio.tags.get(frame_id)
+        if frame is None:
+            continue
+        original = frame_text_values(frame)
+        updated = [strip_hungarian_accents(value) for value in original]
+        if updated != original:
+            frame.text = updated
+            changed = True
+
+    if changed:
+        audio.save(v2_version=4)
 
 
 def plan_renames(files: list[Path]) -> tuple[list[tuple[Path, Path]], list[str]]:
@@ -131,15 +198,68 @@ def execute_renames(planned: list[tuple[Path, Path]]) -> None:
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="WAV, MP3 es AIFF fajlnevek normalizalasa egy mappan belul."
+        description="WAV, MP3 es AIFF fajlnevek, valamint AIF ID3 tagek normalizalasa."
     )
     parser.add_argument("directory", type=Path, help="Gyokermappa")
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="Csak listaz, atnevezest nem hajt vegre.",
+        help="Csak listaz, modositasokat nem hajt vegre.",
+    )
+    parser.add_argument(
+        "--tags",
+        action="store_true",
+        help="AIF/AIFF fajlok Artist es Title ID3v2.4 mezoibol eltavolitja a magyar ekezeteket.",
     )
     return parser.parse_args()
+
+
+def normalize_tags(root: Path, dry_run: bool) -> int:
+    files = find_aiff_files(root)
+    planned_files: list[tuple[Path, list[tuple[str, str, str]]]] = []
+    errors: list[str] = []
+
+    for path in files:
+        planned, file_errors = plan_tag_updates(path)
+        errors.extend(file_errors)
+        if planned:
+            planned_files.append((path, planned))
+
+    planned_count = len(planned_files)
+    unchanged_count = len(files) - planned_count
+
+    def print_stats() -> None:
+        print(f"AIFF fajl: {len(files)}")
+        print(f"Tag modositando fajl: {planned_count}")
+        print(f"Tag valtozatlan fajl: {unchanged_count}")
+        print(f"Warning: {len(errors)}")
+
+    for error in errors:
+        print(f"[WARN] {error}", file=sys.stderr)
+
+    if not planned_files:
+        print("Nincs modositando tag.")
+        print_stats()
+        return 0 if not errors else 2
+
+    mode = "DRY-RUN TAG" if dry_run else "TAG"
+    print(f"{mode}: {planned_count} fajl")
+
+    for path, changes in planned_files:
+        print(path)
+        for label, original, updated in changes:
+            print(f"  {label}: '{original}' -> '{updated}'")
+
+    if not dry_run:
+        for path, _changes in planned_files:
+            try:
+                apply_tag_updates(path)
+            except (OSError, MutagenError) as exc:
+                errors.append(f"Nem irhato AIF fajl: '{path}' ({exc})")
+                print(f"[WARN] {errors[-1]}", file=sys.stderr)
+
+    print_stats()
+    return 0 if not errors else 2
 
 
 def main() -> int:
@@ -149,6 +269,9 @@ def main() -> int:
     if not root.exists() or not root.is_dir():
         print(f"Hiba: a megadott utvonal nem letezo mappa: {root}", file=sys.stderr)
         return 1
+
+    if args.tags:
+        return normalize_tags(root, args.dry_run)
 
     files = find_audio_files(root)
     planned, errors = plan_renames(files)
