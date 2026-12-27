@@ -41,7 +41,8 @@ ACCENT_MAP = str.maketrans(
 )
 
 WORD_RE = re.compile(r"[A-Za-z0-9]+")
-SUPPORTED_EXTENSIONS = {".wav", ".mp3"}
+SUPPORTED_EXTENSIONS = {".wav", ".mp3", ".aiff", ".aif"}
+AIFF_EXTENSIONS = {".aiff", ".aif"}
 
 
 def normalize_stem(stem: str) -> str:
@@ -130,7 +131,7 @@ def execute_renames(planned: list[tuple[Path, Path]]) -> None:
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="WAV es MP3 fajlnevek normalizalasa egy mappan belul."
+        description="WAV, MP3 es AIFF fajlnevek normalizalasa egy mappan belul."
     )
     parser.add_argument("directory", type=Path, help="Gyokermappa")
     parser.add_argument(
@@ -154,6 +155,7 @@ def main() -> int:
     total_files = len(files)
     wav_count = sum(1 for f in files if f.suffix.lower() == ".wav")
     mp3_count = sum(1 for f in files if f.suffix.lower() == ".mp3")
+    aiff_count = sum(1 for f in files if f.suffix.lower() in AIFF_EXTENSIONS)
     planned_count = len(planned)
     unchanged_count = total_files - planned_count
     warning_count = len(errors)
@@ -162,6 +164,7 @@ def main() -> int:
         print(f"Osszes audio fajl: {total_files}")
         print(f"WAV fajl: {wav_count}")
         print(f"MP3 fajl: {mp3_count}")
+        print(f"AIFF fajl: {aiff_count}")
         print(f"Atnevezendo fajl: {planned_count}")
         print(f"Valtozatlan fajl: {unchanged_count}")
         print(f"Warning: {warning_count}")

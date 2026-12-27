@@ -1,7 +1,7 @@
 [project]
 name = "normusic"
 version = "0.1.0"
-description = "Normalize WAV and MP3 filenames in a directory."
+description = "Normalize WAV, MP3, and AIFF filenames in a directory."
 requires-python = ">=3.13,<3.14"
 
 [project.scripts]
