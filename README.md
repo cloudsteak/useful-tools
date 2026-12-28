@@ -9,3 +9,4 @@
 - [5. Set S3 Download](set-s3-download/README.md)
 - [6. Rekordbox Export](rekordbox-export/README.md)
 - [7. Jira Random Task Generator](jira-random-task-generator/README.md)
+- [8. Rekordbox-Extractor](rekordbox-extractor/README.md)

@@ -77,4 +77,5 @@ uv run rekordbox-export -o collection.csv --no-duplicates-report
 ## Kapcsolódó eszközök
 
 - [clone-tags](../clone-tags/README.md) — MP3 ID3 tag klónozás WAV-be (Rekordbox-kompatibilis)
+- [Rekordbox-Extractor](../rekordbox-extractor/README.md) — lejátszási listák zenefájljainak másolása mappákba
 - [rekordbox-relocator](https://github.com/the1bit/rekordbox-relocator) — track útvonalak frissítése
